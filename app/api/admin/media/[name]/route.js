@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { list, del } from '@vercel/blob';
 import { admin } from '@/lib/auth';
-import { UPLOAD_DIR, useBlob, loadSite, countUsage } from '@/lib/store';
+import { UPLOAD_DIR, useBlob, useRedis, loadSite, countUsage, deleteImage } from '@/lib/store';
 import { SEED_IMAGES } from '@/lib/seedImages';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -19,6 +19,10 @@ export const DELETE = admin(async (request, { params }) => {
     const n = countUsage(hay, b.url);
     if (n && new URL(request.url).searchParams.get('force') !== '1') throw new Error(`This image is used ${n} time(s) on the website.`);
     await del(b.url);
+  } else if (useRedis) {
+    const n = countUsage(hay, '/uploads/' + name);
+    if (n && new URL(request.url).searchParams.get('force') !== '1') throw new Error(`This image is used ${n} time(s) on the website.`);
+    await deleteImage(name);
   } else {
     const n = countUsage(hay, '/uploads/' + name);
     if (n && new URL(request.url).searchParams.get('force') !== '1') throw new Error(`This image is used ${n} time(s) on the website.`);

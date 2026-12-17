@@ -3,13 +3,13 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { put, list } from '@vercel/blob';
 import { admin } from '@/lib/auth';
-import { UPLOAD_DIR, useBlob, loadSite, countUsage } from '@/lib/store';
+import { UPLOAD_DIR, useBlob, useRedis, loadSite, countUsage, listImages, saveImage } from '@/lib/store';
 import { SEED_IMAGES } from '@/lib/seedImages';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const IMG = /\.(png|jpe?g|gif|webp|svg|avif|ico)$/i;
-const MAX_MB = process.env.VERCEL ? 4 : 10; // Vercel functions accept request bodies up to 4.5 MB
+const MAX_MB = useBlob ? 4 : useRedis ? 3 : 10; // Vercel request bodies max 4.5 MB; Redis keeps images in the database
 
 export const GET = admin(async () => {
   const hay = JSON.stringify(await loadSite());
@@ -17,6 +17,8 @@ export const GET = admin(async () => {
   if (useBlob) {
     const { blobs } = await list({ prefix: 'uploads/', limit: 1000 });
     stored = blobs.map((b) => ({ name: b.pathname.replace(/^uploads\//, ''), url: b.url, size: b.size, time: +new Date(b.uploadedAt) }));
+  } else if (useRedis) {
+    stored = (await listImages()).map((i) => ({ name: i.name, url: '/uploads/' + i.name, size: i.size, time: i.time }));
   } else if (fs.existsSync(UPLOAD_DIR)) {
     stored = fs.readdirSync(UPLOAD_DIR).filter((f) => IMG.test(f)).map((f) => {
       const st = fs.statSync(path.join(UPLOAD_DIR, f));
@@ -31,7 +33,7 @@ export const GET = admin(async () => {
 export const POST = admin(async (request) => {
   const form = await request.formData();
   const files = form.getAll('files').filter((f) => typeof f === 'object' && f.name).slice(0, 20);
-  if (process.env.VERCEL && !useBlob) throw new Error('Image storage is not set up. In Vercel, add a Blob store (Storage tab) to this project and redeploy.');
+  if (process.env.VERCEL && !useBlob && !useRedis) throw new Error('Storage is not set up. In Vercel, add a Redis database (Storage tab) to this project and redeploy.');
   const out = [];
   for (const file of files) {
     if (!IMG.test(file.name)) throw new Error('Only image files are allowed');
@@ -42,6 +44,9 @@ export const POST = admin(async (request) => {
     if (useBlob) {
       const b = await put('uploads/' + name, file, { access: 'public', addRandomSuffix: false, contentType: file.type || undefined });
       out.push({ name, url: b.url });
+    } else if (useRedis) {
+      await saveImage(name, Buffer.from(await file.arrayBuffer()), file.type || 'application/octet-stream');
+      out.push({ name, url: '/uploads/' + name });
     } else {
       fs.mkdirSync(UPLOAD_DIR, { recursive: true });
       fs.writeFileSync(path.join(UPLOAD_DIR, name), Buffer.from(await file.arrayBuffer()));

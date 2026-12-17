@@ -25,19 +25,17 @@ Requires Node 18.18+.
 | `public/uploads/` | The images cut from your design (starter images) |
 
 ## Deploy on Vercel
-Vercel's disk is read-only, so on Vercel the project stores content in **Upstash Redis** and uploaded images in **Vercel Blob**
-(both have free tiers). Locally (no env variables) it keeps using the `data/` folder.
+Vercel's disk is read-only, so content must live in a database. The project supports any of these (auto-detected):
+* **Redis** via `REDIS_URL` (Vercel Storage → Redis / Redis Cloud) – stores content **and** uploaded images (max 3 MB each). Simplest setup.
+* **Upstash REST** via `KV_REST_API_URL` + `KV_REST_API_TOKEN` (or `UPSTASH_REDIS_REST_URL/TOKEN`).
+* **Vercel Blob** (`BLOB_READ_WRITE_TOKEN`) – optional, for images only (max 4 MB each).
+Locally, with none of these set, it uses the `data/` folder.
 
-1. Push this folder to a GitHub repo and **Import** it in Vercel (framework: Next.js, no settings to change).
-2. In the project → **Storage** tab: create/connect **Upstash Redis** (Marketplace) and **Blob**. Vercel adds
-   `KV_REST_API_URL`, `KV_REST_API_TOKEN` and `BLOB_READ_WRITE_TOKEN` automatically.
-3. In **Settings → Environment Variables** add `ADMIN_USER` and `ADMIN_PASSWORD` (see `.env.example`) – otherwise the first
-   login is `admin / admin123` on a public URL.
-4. **Redeploy** (so the new variables are picked up), then open `/admin`.
+1. Push to GitHub and import in Vercel (Next.js is detected automatically).
+2. Project → **Storage**: connect a Redis database. 3. **Settings → Environment Variables**: add `ADMIN_USER` and `ADMIN_PASSWORD`.
+4. **Redeploy**, then open `/api/health` (should say `"storage": "ok (redis)"`) and `/admin`.
 
-Notes: the first visit seeds the default content into Redis; uploads on Vercel are limited to 4 MB per image; the starter
-images are bundled in `public/uploads` and cannot be deleted from the media library. Changes made in the admin are live
-immediately (the pages render on demand), no redeploy needed.
+The first visit seeds the default content. The starter images are bundled in `public/uploads` and can't be deleted from the media library.
 
 ## Other hosting
 Any Node host with a normal disk works without Redis/Blob: keep the `data/` folder on persistent storage
